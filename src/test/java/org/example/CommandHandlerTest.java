@@ -8,7 +8,7 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-class CommandHandlerTest  {
+class CommandHandlerTest {
     private CommandHandler handler;
     private final long ADMIN_ID = 100L;
     private final long GUEST_ID = 999L;
@@ -63,5 +63,17 @@ class CommandHandlerTest  {
         String response = handler.handle("/cpu", ADMIN_ID);
         assertFalse(response.contains("Отказ в доступе"));
         assertTrue(response.contains("Доступно потоков:"));
+    }
+    @Test
+    void testAlertsCommandBlockedForGuest() {
+        String response = handler.handle("/alerts", GUEST_ID);
+        assertTrue(response.contains("Отказ в доступе"));
+    }
+
+    @Test
+    void testAlertsCommandAccessibleByAdmin() {
+        String response = handler.handle("/alerts", ADMIN_ID);
+        assertFalse(response.contains("Отказ в доступе"));
+        assertTrue(response.contains("Настройки алертов"));
     }
 }

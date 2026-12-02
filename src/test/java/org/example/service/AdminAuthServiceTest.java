@@ -27,4 +27,13 @@ class AdminAuthServiceTest {
     void testInvalidConfigThrowsException() {
         assertThrows(IllegalStateException.class, () -> new AdminAuthService("111, abc"));
     }
+    @Test
+    void testGetAdminIdsReturnsParsedSet() {
+        AdminAuthService service = new AdminAuthService("111, 222");
+        var adminIds = service.getAdminIds();
+
+        assertEquals(2, adminIds.size());
+        assertTrue(adminIds.contains(111L));
+        assertTrue(adminIds.contains(222L));
+    }
 }
