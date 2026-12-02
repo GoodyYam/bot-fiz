@@ -1,0 +1,146 @@
+package org.example.service;
+
+import org.example.service.model.AlertConfig;
+import org.example.service.model.ResourceSnapshot;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneId;
+import java.util.ArrayList;
+import java.util.List;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+class AlertSchedulerTest {
+
+    private AlertConfig config;
+    private List<String> sentMessages;
+    private MutableClock clock;
+    private ResourceSnapshot currentSnapshot;
+    private AlertScheduler scheduler;
+
+    @BeforeEach
+    void setUp() {
+        config = AlertConfig.defaults(); // Пороги по умолчанию: CPU=85, RAM=85, Disk=90, Cooldown=300
+        sentMessages = new ArrayList<>();
+        clock = new MutableClock(Instant.now());
+        currentSnapshot = new ResourceSnapshot(50.0, 50.0, 50.0);
+
+        scheduler = new AlertScheduler(
+                config,
+                () -> currentSnapshot,
+                message -> sentMessages.add(message),
+                clock
+        );
+    }
+
+    @Test
+    void testMetricsBelowThresholds_NoAlerts() {
+        scheduler.checkOnce();
+        assertTrue(sentMessages.isEmpty(), "Уведомления не должны отправляться при нормальной нагрузке");
+    }
+
+    @Test
+    void testOneThresholdExceeded_SendsAlert() {
+        currentSnapshot = new ResourceSnapshot(90.0, 50.0, 50.0); // CPU выше 85
+        scheduler.checkOnce();
+
+        assertEquals(1, sentMessages.size());
+        assertTrue(sentMessages.get(0).contains("CPU: 90.0%"));
+        assertFalse(sentMessages.get(0).contains("RAM"));
+    }
+
+    @Test
+    void testMultipleThresholdsExceeded_SendsCombinedAlert() {
+        currentSnapshot = new ResourceSnapshot(90.0, 95.0, 50.0); // CPU и RAM превышены
+        scheduler.checkOnce();
+
+        assertEquals(1, sentMessages.size(), "Должно прийти 1 объединённое сообщение");
+        String msg = sentMessages.get(0);
+        assertTrue(msg.contains("CPU: 90.0%"));
+        assertTrue(msg.contains("RAM: 95.0%"));
+    }
+
+    @Test
+    void testCooldownSuppressesSpam() {
+        currentSnapshot = new ResourceSnapshot(90.0, 50.0, 50.0);
+        scheduler.checkOnce();
+        assertEquals(1, sentMessages.size());
+
+        sentMessages.clear();
+        clock.plusSeconds(60); // Прошло 60 секунд (меньше чем cooldown 300)
+        scheduler.checkOnce();
+
+        assertTrue(sentMessages.isEmpty(), "Алерт должен быть подавлен из-за cooldown");
+    }
+
+    @Test
+    void testAlertSentAgainAfterCooldownExpires() {
+        currentSnapshot = new ResourceSnapshot(90.0, 50.0, 50.0);
+        scheduler.checkOnce();
+        sentMessages.clear();
+
+        clock.plusSeconds(305); // Прошло больше 300 секунд
+        scheduler.checkOnce();
+
+        assertEquals(1, sentMessages.size(), "Алерт должен отправиться после истечения cooldown");
+    }
+
+    @Test
+    void testMetricsCooldownsAreIndependent() {
+        currentSnapshot = new ResourceSnapshot(90.0, 50.0, 50.0);
+        scheduler.checkOnce(); // Алерт по CPU
+        sentMessages.clear();
+
+        clock.plusSeconds(60); // CPU всё ещё на cooldown
+        currentSnapshot = new ResourceSnapshot(95.0, 90.0, 50.0); // Внезапно подскочила RAM
+        scheduler.checkOnce();
+
+        assertEquals(1, sentMessages.size());
+        String msg = sentMessages.get(0);
+        assertTrue(msg.contains("RAM"), "Алерт по RAM должен прийти");
+        assertFalse(msg.contains("CPU"), "Алерт по CPU должен быть подавлен");
+    }
+
+    @Test
+    void testDisabledConfigSuppressesAllAlerts() {
+        config.setEnabled(false);
+        currentSnapshot = new ResourceSnapshot(99.0, 99.0, 99.0);
+        scheduler.checkOnce();
+
+        assertTrue(sentMessages.isEmpty());
+    }
+
+    @Test
+    void testNaNValuesAreIgnored() {
+        currentSnapshot = new ResourceSnapshot(Double.NaN, Double.NaN, Double.NaN);
+        scheduler.checkOnce();
+
+        assertTrue(sentMessages.isEmpty(), "Double.NaN не должен вызывать ложных алертов или ошибок");
+    }
+
+    // Простая обёртка для управления временем в тестах
+    static class MutableClock extends Clock {
+        private Instant instant;
+        private final ZoneId zoneId = ZoneId.of("UTC");
+
+        MutableClock(Instant startTime) {
+            this.instant = startTime;
+        }
+
+        void plusSeconds(long seconds) {
+            this.instant = this.instant.plusSeconds(seconds);
+        }
+
+        @Override
+        public ZoneId getZone() { return zoneId; }
+
+        @Override
+        public Clock withZone(ZoneId zone) { return this; }
+
+        @Override
+        public Instant instant() { return instant; }
+    }
+}
