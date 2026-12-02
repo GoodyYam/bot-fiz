@@ -23,7 +23,7 @@ class AlertSchedulerTest {
 
     @BeforeEach
     void setUp() {
-        config = AlertConfig.defaults(); // Пороги по умолчанию: CPU=85, RAM=85, Disk=90, Cooldown=300
+        config = AlertConfig.defaults();
         sentMessages = new ArrayList<>();
         clock = new MutableClock(Instant.now());
         currentSnapshot = new ResourceSnapshot(50.0, 50.0, 50.0);
@@ -44,7 +44,7 @@ class AlertSchedulerTest {
 
     @Test
     void testOneThresholdExceeded_SendsAlert() {
-        currentSnapshot = new ResourceSnapshot(90.0, 50.0, 50.0); // CPU выше 85
+        currentSnapshot = new ResourceSnapshot(90.0, 50.0, 50.0);
         scheduler.checkOnce();
 
         assertEquals(1, sentMessages.size());
@@ -54,7 +54,7 @@ class AlertSchedulerTest {
 
     @Test
     void testMultipleThresholdsExceeded_SendsCombinedAlert() {
-        currentSnapshot = new ResourceSnapshot(90.0, 95.0, 50.0); // CPU и RAM превышены
+        currentSnapshot = new ResourceSnapshot(90.0, 95.0, 50.0);
         scheduler.checkOnce();
 
         assertEquals(1, sentMessages.size(), "Должно прийти 1 объединённое сообщение");
@@ -70,7 +70,7 @@ class AlertSchedulerTest {
         assertEquals(1, sentMessages.size());
 
         sentMessages.clear();
-        clock.plusSeconds(60); // Прошло 60 секунд (меньше чем cooldown 300)
+        clock.plusSeconds(60);
         scheduler.checkOnce();
 
         assertTrue(sentMessages.isEmpty(), "Алерт должен быть подавлен из-за cooldown");
@@ -82,7 +82,7 @@ class AlertSchedulerTest {
         scheduler.checkOnce();
         sentMessages.clear();
 
-        clock.plusSeconds(305); // Прошло больше 300 секунд
+        clock.plusSeconds(305);
         scheduler.checkOnce();
 
         assertEquals(1, sentMessages.size(), "Алерт должен отправиться после истечения cooldown");
@@ -91,11 +91,11 @@ class AlertSchedulerTest {
     @Test
     void testMetricsCooldownsAreIndependent() {
         currentSnapshot = new ResourceSnapshot(90.0, 50.0, 50.0);
-        scheduler.checkOnce(); // Алерт по CPU
+        scheduler.checkOnce();
         sentMessages.clear();
 
-        clock.plusSeconds(60); // CPU всё ещё на cooldown
-        currentSnapshot = new ResourceSnapshot(95.0, 90.0, 50.0); // Внезапно подскочила RAM
+        clock.plusSeconds(60);
+        currentSnapshot = new ResourceSnapshot(95.0, 90.0, 50.0);
         scheduler.checkOnce();
 
         assertEquals(1, sentMessages.size());
@@ -121,7 +121,6 @@ class AlertSchedulerTest {
         assertTrue(sentMessages.isEmpty(), "Double.NaN не должен вызывать ложных алертов или ошибок");
     }
 
-    // Простая обёртка для управления временем в тестах
     static class MutableClock extends Clock {
         private Instant instant;
         private final ZoneId zoneId = ZoneId.of("UTC");
