@@ -12,13 +12,13 @@ public class AdminAuthService {
     public AdminAuthService() {
         this(System.getenv("ADMIN_IDS"));
     }
+
     public AdminAuthService(String adminIdsEnv) {
         if (adminIdsEnv == null || adminIdsEnv.isBlank()) {
             System.err.println("ВНИМАНИЕ: Переменная ADMIN_IDS не задана. Доступ к приватным командам закрыт для всех.");
             this.adminIds = Collections.emptySet();
         } else {
             try {
-
                 this.adminIds = Arrays.stream(adminIdsEnv.split(","))
                         .map(String::trim)
                         .map(Long::parseLong)
@@ -28,7 +28,12 @@ public class AdminAuthService {
             }
         }
     }
+
     public boolean isAdmin(long userId) {
         return adminIds.contains(userId);
+    }
+
+    public Set<Long> getAdminIds() {
+        return adminIds;
     }
 }

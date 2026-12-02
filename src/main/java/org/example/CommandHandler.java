@@ -1,20 +1,21 @@
 package org.example;
 
 import org.example.command.AboutCommand;
+import org.example.command.AlertsCommand;
 import org.example.command.AuthorCommand;
+import org.example.command.CheckCommand;
 import org.example.command.Command;
-import org.example.command.HelpCommand;
-import org.example.command.*;
 import org.example.command.CpuCommand;
-import org.example.command.UptimeCommand;
+import org.example.command.HelpCommand;
 import org.example.command.RamCommand;
 import org.example.command.ServiceCommand;
+import org.example.command.StatusCommand;
+import org.example.command.UptimeCommand;
+import org.example.service.AdminAuthService;
+import org.example.service.CpuMonitorService;
 import org.example.service.DefaultSystemMetricsService;
 import org.example.service.SystemMetricsService;
-import org.example.command.StatusCommand;
-import org.example.service.CpuMonitorService;
-import org.example.command.CheckCommand;
-import org.example.service.AdminAuthService;
+import org.example.service.model.AlertConfig;
 
 import java.util.Arrays;
 import java.util.LinkedHashMap;
@@ -25,10 +26,18 @@ public class CommandHandler {
     private final AdminAuthService adminAuthService;
 
     public CommandHandler() {
-        this(new DefaultSystemMetricsService(), new AdminAuthService());
+        this(new DefaultSystemMetricsService(), new AdminAuthService(), AlertConfig.defaults());
     }
 
     public CommandHandler(SystemMetricsService metricsService, AdminAuthService adminAuthService) {
+        this(metricsService, adminAuthService, AlertConfig.defaults());
+    }
+
+    public CommandHandler(
+            SystemMetricsService metricsService,
+            AdminAuthService adminAuthService,
+            AlertConfig alertConfig
+    ) {
         this.adminAuthService = adminAuthService;
         registerCommand(new AuthorCommand());
         registerCommand(new AboutCommand());
@@ -38,6 +47,7 @@ public class CommandHandler {
         registerCommand(new StatusCommand(metricsService, new CpuMonitorService()));
         registerCommand(new CheckCommand());
         registerCommand(new ServiceCommand());
+        registerCommand(new AlertsCommand(alertConfig));
 
         registerCommand(new HelpCommand(commands));
     }
