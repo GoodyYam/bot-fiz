@@ -10,6 +10,11 @@ import org.telegram.telegrambots.meta.generics.TelegramClient;
 public class TelegramBot implements LongPollingSingleThreadUpdateConsumer {
     private final TelegramClient telegramClient = new OkHttpTelegramClient(System.getenv("BOT_TOKEN"));
     private final CommandHandler commandHandler;
+
+    public TelegramBot(CommandHandler commandHandler) {
+        this.commandHandler = commandHandler;
+    }
+
     @Override
     public void consume(Update update) {
         if (update.hasMessage() && update.getMessage().hasText()) {
@@ -18,20 +23,20 @@ public class TelegramBot implements LongPollingSingleThreadUpdateConsumer {
             long userId = update.getMessage().getFrom().getId();
             String responseText = commandHandler.handle(messageText, userId);
 
-            SendMessage message = SendMessage.builder()
-                    .chatId(chatId)
-                    .text(responseText)
-                    .build();
-
-            try {
-                telegramClient.execute(message);
-            } catch (TelegramApiException e) {
-                e.printStackTrace();
-            }
+            sendMessage(chatId, responseText);
         }
     }
 
-    public TelegramBot(CommandHandler commandHandler) {
-        this.commandHandler = commandHandler;
+    public void sendMessage(long chatId, String text) {
+        SendMessage message = SendMessage.builder()
+                .chatId(chatId)
+                .text(text)
+                .build();
+
+        try {
+            telegramClient.execute(message);
+        } catch (TelegramApiException e) {
+            e.printStackTrace();
+        }
     }
 }
