@@ -142,4 +142,39 @@ class AlertSchedulerTest {
         @Override
         public Instant instant() { return instant; }
     }
+
+    @Test
+    void testAlertAfterReEnablingMonitoringWhenThresholdStillExceeded() {
+        config.setEnabled(false);
+
+        currentSnapshot = new ResourceSnapshot(90.0, 50.0, 50.0);
+
+        scheduler.checkOnce();
+        assertTrue(sentMessages.isEmpty());
+
+        config.setEnabled(true);
+
+        scheduler.checkOnce();
+
+        assertEquals(1, sentMessages.size());
+        assertTrue(sentMessages.get(0).contains("CPU: 90.0%"));
+    }
+
+    @Test
+    void testNoAlertForThresholdExceededAndResolvedWhileMonitoringDisabled() {
+        config.setEnabled(false);
+
+        currentSnapshot = new ResourceSnapshot(95.0, 50.0, 50.0);
+        scheduler.checkOnce();
+
+        assertTrue(sentMessages.isEmpty());
+
+        currentSnapshot = new ResourceSnapshot(40.0, 50.0, 50.0);
+
+        config.setEnabled(true);
+
+        scheduler.checkOnce();
+
+        assertTrue(sentMessages.isEmpty());
+    }
 }
