@@ -1,4 +1,4 @@
-# === Результаты сборки (Maven) ===
+# Результаты сборки (Maven)
 target/
 *.war
 *.ear
@@ -14,23 +14,23 @@ dependency-reduced-pom.xml
 buildNumber.properties
 .mvn/timing.properties
 
-# === Скомпилированные файлы Java ===
+#  Скомпилированные файлы Java
 *.class
 
-# === Логи ===
+#  Логи
 *.log
 
-# === IntelliJ IDEA ===
+#  IntelliJ IDEA
 .idea/
 *.iml
 *.iws
 *.ipr
 out/
 
-# === VS Code ===
+#  VS Code
 .vscode/
 
-# === Eclipse ===
+#  Eclipse
 .apt_generated
 .classpath
 .factorypath
@@ -40,13 +40,13 @@ out/
 .sts4-cache
 bin/
 
-# === Секреты и конфиги окружения ===
+#  Секреты и конфиги окружения
 .env
 *.env
 application-local.properties
 application-local.yml
 
-# === Системный мусор ОС ===
+#  Системный мусор ОС
 .DS_Store
 .DS_Store?
 ._*
@@ -55,3 +55,20 @@ application-local.yml
 ehthumbs.db
 Thumbs.db
 desktop.ini
+
+# Локальные настройки и базы данных
+.env.*
+!.env.example
+*.db
+*.db-shm
+*.db-wal
+*.db-journal
+*.sqlite
+*.sqlite3
+*.sqlite-wal
+*.sqlite-shm
+*.jar
+!.mvn/wrapper/maven-wrapper.jar
+*.tmp
+*.bak
+*.swp
