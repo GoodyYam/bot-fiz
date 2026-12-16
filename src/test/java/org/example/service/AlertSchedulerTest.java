@@ -31,8 +31,9 @@ class AlertSchedulerTest {
         scheduler = new AlertScheduler(
                 config,
                 () -> currentSnapshot,
-                message -> sentMessages.add(message),
-                clock
+            (title, lines) -> sentMessages.add(title + "\n\n" + String.join("\n", lines.values())),
+
+            clock
         );
     }
 
@@ -176,5 +177,98 @@ class AlertSchedulerTest {
         scheduler.checkOnce();
 
         assertTrue(sentMessages.isEmpty());
+    }
+    @Test
+    void testResolvedNotificationSentWhenMetricReturnsToNormal() {
+        currentSnapshot = new ResourceSnapshot(90.0, 50.0, 50.0);
+        scheduler.checkOnce();
+        assertEquals(1, sentMessages.size());
+        assertTrue(sentMessages.get(0).contains("ALERT"));
+        sentMessages.clear();
+
+        clock.plusSeconds(30);
+        currentSnapshot = new ResourceSnapshot(60.0, 50.0, 50.0);
+        scheduler.checkOnce();
+
+        assertEquals(1, sentMessages.size(), "Должно прийти уведомление об устранении проблемы");
+        assertTrue(sentMessages.get(0).contains("RESOLVED"));
+        assertTrue(sentMessages.get(0).contains("CPU: 60.0%"));
+    }
+
+    @Test
+    void testNoDuplicateResolvedWhenMetricStaysNormal() {
+        currentSnapshot = new ResourceSnapshot(90.0, 50.0, 50.0);
+        scheduler.checkOnce();
+        currentSnapshot = new ResourceSnapshot(60.0, 50.0, 50.0);
+        scheduler.checkOnce();
+        sentMessages.clear();
+
+        clock.plusSeconds(30);
+        scheduler.checkOnce();
+
+        assertTrue(sentMessages.isEmpty(), "Повторный RESOLVED при стабильной норме не нужен");
+    }
+
+    @Test
+    void testMultipleMetricsResolved_SendsCombinedNotification() {
+        currentSnapshot = new ResourceSnapshot(90.0, 92.0, 50.0);
+        scheduler.checkOnce();
+        sentMessages.clear();
+
+        clock.plusSeconds(30);
+        currentSnapshot = new ResourceSnapshot(50.0, 50.0, 50.0);
+        scheduler.checkOnce();
+
+        assertEquals(1, sentMessages.size(), "Должно прийти 1 объединённое сообщение RESOLVED");
+        String msg = sentMessages.get(0);
+        assertTrue(msg.contains("RESOLVED"));
+        assertTrue(msg.contains("CPU: 50.0%"));
+        assertTrue(msg.contains("RAM: 50.0%"));
+    }
+
+    @Test
+    void testFlappingAroundThresholdDoesNotSpam() {
+
+        currentSnapshot = new ResourceSnapshot(86.0, 50.0, 50.0);
+        scheduler.checkOnce(); // 1-е сообщение ALERT
+
+        clock.plusSeconds(30);
+        currentSnapshot = new ResourceSnapshot(84.0, 50.0, 50.0);
+        scheduler.checkOnce(); // 2-е сообщение RESOLVED
+
+        clock.plusSeconds(30);
+        currentSnapshot = new ResourceSnapshot(86.0, 50.0, 50.0);
+        scheduler.checkOnce(); // подавлено cooldown
+
+        clock.plusSeconds(30);
+        currentSnapshot = new ResourceSnapshot(84.0, 50.0, 50.0);
+        scheduler.checkOnce(); // ничего не шлёт
+
+        clock.plusSeconds(30);
+        currentSnapshot = new ResourceSnapshot(86.0, 50.0, 50.0);
+        scheduler.checkOnce(); // снова подавлено cooldown
+
+        assertEquals(2, sentMessages.size(), "При скачках около порога должны уйти только первый ALERT и RESOLVED");
+        assertTrue(sentMessages.get(0).contains("ALERT"));
+        assertTrue(sentMessages.get(1).contains("RESOLVED"));
+    }
+
+    @Test
+    void testNewAlertSentAfterRecoveryAndCooldownExpires() {
+        currentSnapshot = new ResourceSnapshot(90.0, 50.0, 50.0);
+        scheduler.checkOnce();
+
+        clock.plusSeconds(30);
+        currentSnapshot = new ResourceSnapshot(50.0, 50.0, 50.0);
+        scheduler.checkOnce();
+        sentMessages.clear();
+
+        clock.plusSeconds(310);
+        currentSnapshot = new ResourceSnapshot(92.0, 50.0, 50.0);
+        scheduler.checkOnce();
+
+        assertEquals(1, sentMessages.size(), "После истечения cooldown новый скачок должен вызвать новый ALERT");
+        assertTrue(sentMessages.get(0).contains("ALERT"));
+        assertTrue(sentMessages.get(0).contains("CPU: 92.0%"));
     }
 }

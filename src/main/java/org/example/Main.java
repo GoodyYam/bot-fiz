@@ -2,6 +2,7 @@ package org.example;
 
 import org.example.service.AdminAuthService;
 import org.example.service.AlertNotifier;
+import org.example.service.SubscriptionAlertNotifier;
 import org.example.service.AlertScheduler;
 import org.example.service.CpuMonitorService;
 import org.example.service.DefaultSystemMetricsService;
@@ -85,11 +86,9 @@ public class Main {
 
         TelegramBot bot = new TelegramBot(handler, subscriptionsCommand);
 
-        AlertNotifier notifier = message -> {
-            for (Long adminId : adminAuthService.getAdminIds()) {
-                bot.sendMessage(adminId, message);
-            }
-        };
+        AlertNotifier notifier = new SubscriptionAlertNotifier(
+            subscriptions, adminAuthService, bot::sendMessage
+        );
 
         try (
                 TelegramBotsLongPollingApplication botsApplication = new TelegramBotsLongPollingApplication();

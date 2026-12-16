@@ -9,11 +9,11 @@ import org.slf4j.LoggerFactory;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
-import java.util.ArrayList;
 import java.util.EnumMap;
-import java.util.List;
+import java.util.EnumSet;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
@@ -27,22 +27,23 @@ public class AlertScheduler implements AutoCloseable {
     private final AlertNotifier notifier;
     private final Clock clock;
     private final Map<AlertMetricType, Instant> lastAlertTimes = new EnumMap<>(AlertMetricType.class);
+    private final Set<AlertMetricType> activeAlerts = EnumSet.noneOf(AlertMetricType.class);
 
     private ScheduledExecutorService executor;
 
     public AlertScheduler(
-            AlertConfig config,
-            Supplier<ResourceSnapshot> metricsSupplier,
-            AlertNotifier notifier
+        AlertConfig config,
+        Supplier<ResourceSnapshot> metricsSupplier,
+        AlertNotifier notifier
     ) {
         this(config, metricsSupplier, notifier, Clock.systemUTC());
     }
 
     public AlertScheduler(
-            AlertConfig config,
-            Supplier<ResourceSnapshot> metricsSupplier,
-            AlertNotifier notifier,
-            Clock clock
+        AlertConfig config,
+        Supplier<ResourceSnapshot> metricsSupplier,
+        AlertNotifier notifier,
+        Clock clock
     ) {
         this.config = config;
         this.metricsSupplier = metricsSupplier;
@@ -68,14 +69,10 @@ public class AlertScheduler implements AutoCloseable {
         try {
             checkOnce();
         } catch (Exception e) {
-            // Важно: неперехваченное исключение в scheduleAtFixedRate навсегда остановит планировщик
             log.error("Ошибка при фоновой проверке метрик", e);
         }
     }
 
-    /**
-     * Выполняет один цикл проверки порогов. Вынесено в public для юнит-тестов.
-     */
     public synchronized void checkOnce() {
         if (!config.isEnabled()) {
             return;
@@ -83,47 +80,63 @@ public class AlertScheduler implements AutoCloseable {
 
         ResourceSnapshot snapshot = metricsSupplier.get();
         Instant now = clock.instant();
-        List<String> triggered = new ArrayList<>();
+        Map<AlertMetricType, String> triggered = new EnumMap<>(AlertMetricType.class);
+        Map<AlertMetricType, String> resolved = new EnumMap<>(AlertMetricType.class);
 
-        checkMetric(AlertMetricType.CPU, snapshot.cpuPercent(), config.getCpuThreshold(), now, triggered);
-        checkMetric(AlertMetricType.RAM, snapshot.ramPercent(), config.getRamThreshold(), now, triggered);
-        checkMetric(AlertMetricType.DISK, snapshot.diskPercent(), config.getDiskThreshold(), now, triggered);
+        checkMetric(AlertMetricType.CPU, snapshot.cpuPercent(), config.getCpuThreshold(), now, triggered, resolved);
+        checkMetric(AlertMetricType.RAM, snapshot.ramPercent(), config.getRamThreshold(), now, triggered, resolved);
+        checkMetric(AlertMetricType.DISK, snapshot.diskPercent(), config.getDiskThreshold(), now, triggered, resolved);
 
         if (!triggered.isEmpty()) {
-            String message = "🚨 *ALERT: Превышены пороги нагрузки*\n\n" + String.join("\n", triggered);
             log.warn("Сработали алерты: {}", triggered);
-            notifier.notifyAdmins(message);
+            notifier.send("🚨 ALERT: Превышены пороги нагрузки", triggered);
+        }
+
+        if (!resolved.isEmpty()) {
+            log.info("Проблемы устранены: {}", resolved);
+            notifier.send("✅ RESOLVED: Показатели вернулись в норму", resolved);
         }
     }
 
     private void checkMetric(
-            AlertMetricType type,
-            double currentValue,
-            double threshold,
-            Instant now,
-            List<String> triggered
+        AlertMetricType type,
+        double currentValue,
+        double threshold,
+        Instant now,
+        Map<AlertMetricType, String> triggered,
+        Map<AlertMetricType, String> resolved
     ) {
-        if (Double.isNaN(currentValue) || currentValue < threshold) {
+        if (Double.isNaN(currentValue)) {
+            return;
+        }
+
+        if (currentValue < threshold) {
+            if (activeAlerts.remove(type)) {
+                lastAlertTimes.put(type, now);
+                resolved.put(type, String.format(
+                    Locale.US,
+                    "• %s: %.1f%% (порог %.1f%%)",
+                    type.getDisplayName(), currentValue, threshold
+                ));
+            }
             return;
         }
 
         Instant lastTime = lastAlertTimes.get(type);
         long cooldownSec = config.getCooldownSeconds();
         if (lastTime != null && Duration.between(lastTime, now).getSeconds() < cooldownSec) {
-            return; // Подавляем повторный алерт, пока не прошёл cooldown
+            return;
         }
 
         lastAlertTimes.put(type, now);
-        triggered.add(String.format(
-                Locale.US,
-                "• %s: %.1f%% (порог %.1f%%)",
-                type.getDisplayName(), currentValue, threshold
+        activeAlerts.add(type);
+        triggered.put(type, String.format(
+            Locale.US,
+            "• %s: %.1f%% (порог %.1f%%)",
+            type.getDisplayName(), currentValue, threshold
         ));
     }
 
-    public AlertConfig getConfig() {
-        return config;
-    }
 
     @Override
     public synchronized void close() {
