@@ -16,6 +16,8 @@ import org.example.service.CpuMonitorService;
 import org.example.service.DefaultSystemMetricsService;
 import org.example.service.SystemMetricsService;
 import org.example.service.model.AlertConfig;
+import org.example.command.CommandContext;
+import org.example.command.PersonalCommand;
 
 import java.util.Arrays;
 import java.util.LinkedHashMap;
@@ -49,7 +51,7 @@ public class CommandHandler {
         registerCommand(new ServiceCommand());
         registerCommand(new AlertsCommand(alertConfig));
 
-        registerCommand(new HelpCommand(commands));
+        registerCommand(new HelpCommand(commands, adminAuthService));
     }
 
     public void registerCommand(Command command) {
@@ -57,6 +59,10 @@ public class CommandHandler {
     }
 
     public String handle(String rawInput, long userId) {
+        return handle(rawInput, new CommandContext(userId, userId, true));
+    }
+
+    public String handle(String rawInput, CommandContext context) {
         if (rawInput == null || rawInput.isBlank()) {
             return "Пустой ввод.";
         }
@@ -66,15 +72,19 @@ public class CommandHandler {
         String[] args = Arrays.copyOfRange(parts, 1, parts.length);
 
         Command command = commands.get(commandName);
+
         if (command == null) {
             return "Неизвестная команда. Введите /help для списка команд.";
         }
 
-        if (command.isPrivate() && !adminAuthService.isAdmin(userId)) {
-            System.out.println("БЛОКИРОВКА: Юзер " + userId + " попытался вызвать приватную команду /" + commandName);
+        if (command instanceof PersonalCommand && !context.privateChat()) {
+            return "Эта команда доступна только в личном чате с ботом.";
+        }
+
+        if (command.isPrivate() && !adminAuthService.isAdmin(context.userId())) {
             return "Отказ в доступе. Эта команда предназначена только для администраторов сервера.";
         }
 
-        return command.execute(args);
+        return command.execute(context, args);
     }
 }
