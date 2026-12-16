@@ -3,6 +3,15 @@ services:
     build: .
     container_name: bot-fiz
     restart: unless-stopped
+
     environment:
       - BOT_TOKEN=${BOT_TOKEN}
       - ADMIN_IDS=${ADMIN_IDS}
+      - BOT_USERNAME=${BOT_USERNAME}
+      - DB_PATH=/data/bot-fiz.db
+
+    volumes:
+      - bot-data:/data
+
+volumes:
+  bot-data:

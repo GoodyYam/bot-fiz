@@ -11,12 +11,24 @@ import org.example.service.model.RamMetrics;
 import org.example.service.model.ResourceSnapshot;
 import org.telegram.telegrambots.longpolling.TelegramBotsLongPollingApplication;
 
+import org.example.command.InviteCommand;
+import org.example.command.LeaveCommand;
+import org.example.command.StartCommand;
+import org.example.database.DatabaseManager;
+import org.example.service.InviteService;
+import org.example.service.TeamService;
+
+import org.example.command.SubscriptionsCommand;
+import org.example.service.SubscriptionService;
+
+import java.sql.SQLException;
+
 import java.nio.file.FileStore;
 import java.nio.file.Files;
 import java.nio.file.Path;
 
 public class Main {
-    public static void main(String[] args) {
+    public static void main(String[] args) throws SQLException {
         String botToken = System.getenv("BOT_TOKEN");
         if (botToken == null || botToken.isBlank()) {
             throw new IllegalStateException("Переменная окружения BOT_TOKEN не задана!");
@@ -27,8 +39,51 @@ public class Main {
         AdminAuthService adminAuthService = new AdminAuthService();
         AlertConfig alertConfig = AlertConfig.defaults();
 
-        CommandHandler handler = new CommandHandler(metricsService, adminAuthService, alertConfig);
-        TelegramBot bot = new TelegramBot(handler);
+        String botUsername = System.getenv("BOT_USERNAME");
+
+        if (botUsername == null || botUsername.isBlank()) {
+            throw new IllegalStateException("Переменная окружения BOT_USERNAME не задана!");
+        }
+
+        botUsername = botUsername.trim().replaceFirst("^@", "");
+
+        if (!botUsername.matches("[a-zA-Z0-9_]+")) {
+            throw new IllegalStateException("Некорректный BOT_USERNAME");
+        }
+
+        String databasePath = System.getenv("DB_PATH");
+
+        if (databasePath == null || databasePath.isBlank()) {
+            databasePath = "bot-fiz.db";
+        }
+
+        DatabaseManager databaseManager = new DatabaseManager(databasePath);
+        databaseManager.initialize();
+
+        InviteService inviteService = new InviteService(
+            databaseManager, adminAuthService
+        );
+
+        TeamService teamService = new TeamService(databaseManager);
+
+        CommandHandler handler = new CommandHandler(
+            metricsService, adminAuthService, alertConfig
+        );
+
+        handler.registerCommand(new InviteCommand(inviteService, botUsername));
+        handler.registerCommand(new StartCommand(inviteService));
+        handler.registerCommand(new LeaveCommand(teamService));
+
+        SubscriptionService subscriptions = new SubscriptionService(
+            databaseManager, teamService, adminAuthService
+        );
+
+        SubscriptionsCommand subscriptionsCommand =
+            new SubscriptionsCommand(subscriptions);
+
+        handler.registerCommand(subscriptionsCommand);
+
+        TelegramBot bot = new TelegramBot(handler, subscriptionsCommand);
 
         AlertNotifier notifier = message -> {
             for (Long adminId : adminAuthService.getAdminIds()) {
