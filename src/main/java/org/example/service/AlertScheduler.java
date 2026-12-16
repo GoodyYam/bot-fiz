@@ -9,10 +9,8 @@ import org.slf4j.LoggerFactory;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
-import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.EnumSet;
-import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
@@ -82,23 +80,21 @@ public class AlertScheduler implements AutoCloseable {
 
         ResourceSnapshot snapshot = metricsSupplier.get();
         Instant now = clock.instant();
-        List<String> triggered = new ArrayList<>();
-        List<String> resolved = new ArrayList<>();
+        Map<AlertMetricType, String> triggered = new EnumMap<>(AlertMetricType.class);
+        Map<AlertMetricType, String> resolved = new EnumMap<>(AlertMetricType.class);
 
         checkMetric(AlertMetricType.CPU, snapshot.cpuPercent(), config.getCpuThreshold(), now, triggered, resolved);
         checkMetric(AlertMetricType.RAM, snapshot.ramPercent(), config.getRamThreshold(), now, triggered, resolved);
         checkMetric(AlertMetricType.DISK, snapshot.diskPercent(), config.getDiskThreshold(), now, triggered, resolved);
 
         if (!triggered.isEmpty()) {
-            String message = "🚨 *ALERT: Превышены пороги нагрузки*\n\n" + String.join("\n", triggered);
             log.warn("Сработали алерты: {}", triggered);
-            notifier.notifyAdmins(message);
+            notifier.send("🚨 ALERT: Превышены пороги нагрузки", triggered);
         }
 
         if (!resolved.isEmpty()) {
-            String message = "✅ *RESOLVED: Показатели вернулись в норму*\n\n" + String.join("\n", resolved);
             log.info("Проблемы устранены: {}", resolved);
-            notifier.notifyAdmins(message);
+            notifier.send("✅ RESOLVED: Показатели вернулись в норму", resolved);
         }
     }
 
@@ -107,8 +103,8 @@ public class AlertScheduler implements AutoCloseable {
         double currentValue,
         double threshold,
         Instant now,
-        List<String> triggered,
-        List<String> resolved
+        Map<AlertMetricType, String> triggered,
+        Map<AlertMetricType, String> resolved
     ) {
         if (Double.isNaN(currentValue)) {
             return;
@@ -117,7 +113,7 @@ public class AlertScheduler implements AutoCloseable {
         if (currentValue < threshold) {
             if (activeAlerts.remove(type)) {
                 lastAlertTimes.put(type, now);
-                resolved.add(String.format(
+                resolved.put(type, String.format(
                     Locale.US,
                     "• %s: %.1f%% (порог %.1f%%)",
                     type.getDisplayName(), currentValue, threshold
@@ -134,12 +130,13 @@ public class AlertScheduler implements AutoCloseable {
 
         lastAlertTimes.put(type, now);
         activeAlerts.add(type);
-        triggered.add(String.format(
+        triggered.put(type, String.format(
             Locale.US,
             "• %s: %.1f%% (порог %.1f%%)",
             type.getDisplayName(), currentValue, threshold
         ));
     }
+
 
     @Override
     public synchronized void close() {

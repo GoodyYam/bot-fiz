@@ -31,8 +31,9 @@ class AlertSchedulerTest {
         scheduler = new AlertScheduler(
                 config,
                 () -> currentSnapshot,
-                message -> sentMessages.add(message),
-                clock
+            (title, lines) -> sentMessages.add(title + "\n\n" + String.join("\n", lines.values())),
+
+            clock
         );
     }
 
