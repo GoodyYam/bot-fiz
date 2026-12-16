@@ -18,6 +18,9 @@ import org.example.database.DatabaseManager;
 import org.example.service.InviteService;
 import org.example.service.TeamService;
 
+import org.example.command.SubscriptionsCommand;
+import org.example.service.SubscriptionService;
+
 import java.sql.SQLException;
 
 import java.nio.file.FileStore;
@@ -71,7 +74,16 @@ public class Main {
         handler.registerCommand(new StartCommand(inviteService));
         handler.registerCommand(new LeaveCommand(teamService));
 
-        TelegramBot bot = new TelegramBot(handler);
+        SubscriptionService subscriptions = new SubscriptionService(
+            databaseManager, teamService, adminAuthService
+        );
+
+        SubscriptionsCommand subscriptionsCommand =
+            new SubscriptionsCommand(subscriptions);
+
+        handler.registerCommand(subscriptionsCommand);
+
+        TelegramBot bot = new TelegramBot(handler, subscriptionsCommand);
 
         AlertNotifier notifier = message -> {
             for (Long adminId : adminAuthService.getAdminIds()) {
